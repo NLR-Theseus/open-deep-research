@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""MCP Server wrapper for Open Deep Research.
+
+This server exposes the Open Deep Research functionality as MCP tools
+that can be used by openhands agents.
+"""
+
+import asyncio
+import json
+import logging
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+# Load secrets (.env) — API keys, base URLs, etc.
+# config.yaml is intentionally NOT loaded here; it is read separately below.
+from dotenv import load_dotenv
+
+_repo_root = Path(__file__).parent
+
+# 1. Secrets — try container-mounted secrets.env first, then local .env
+_secrets_candidates = [
+    Path("/run/secrets/secrets.env"),  # mounted by base_runner.py inside Docker
+    _repo_root / ".env",
+]
+for _env_file in _secrets_candidates:
+    if _env_file.exists():
+        load_dotenv(_env_file)
+        logging.info(f"Loaded secrets from {_env_file}")
+        break
+
+# 2. Configuration from config.yaml
+_config_file = _repo_root / "config.yaml"
+_yaml_config: dict = {}
+if _config_file.exists():
+    with open(_config_file) as _f:
+        _yaml_config = yaml.safe_load(_f) or {}
+    logging.info(f"Loaded configuration from {_config_file}")
+else:
+    logging.warning(f"config.yaml not found at {_config_file}; using built-in defaults")
+
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+from mcp.types import Tool, TextContent
+
+# Add the src directory to the Python path
+src_path = Path(__file__).parent / "src"
+sys.path.insert(0, str(src_path))
+
+# Set up logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger("open_deep_research_mcp")
+
+# Deferred imports — loaded on first tool call to avoid MCP handshake timeout
+_deep_researcher = None
+
+
+def _get_deep_researcher():
+    global _deep_researcher
+    if _deep_researcher is None:
+        logger.info("Loading deep_researcher (first call)...")
+        from open_deep_research.deep_researcher import deep_researcher
+        _deep_researcher = deep_researcher
+        logger.info("deep_researcher loaded")
+    return _deep_researcher
+
+# Create MCP server instance
+app = Server("open-deep-research")
+
+
+@app.list_tools()
+async def list_tools() -> list[Tool]:
+    """List available research tools."""
+    return [
+        Tool(
+            name="conduct_deep_research",
+            description=(
+                "Conducts comprehensive deep research on a given topic. "
+                "This tool uses multiple search APIs, performs systematic research, "
+                "and generates a detailed research report. Perfect for in-depth "
+                "analysis of complex topics, literature reviews, or market research. "
+                "The report includes citations and is well-structured with sections."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The research question or topic to investigate"
+                    },
+                    "num_sections": {
+                        "type": "integer",
+                        "description": "Number of main sections in the report (default: 5)",
+                        "default": 5
+                    },
+                    "max_iterations": {
+                        "type": "integer",
+                        "description": "Maximum research iterations (default: 20)",
+                        "default": 20
+                    },
+                    "max_researcher_iterations": {
+                        "type": "integer",
+                        "description": "Maximum iterations per researcher unit (default: 1)",
+                        "default": 1
+                    },
+                    "max_concurrent_research_units": {
+                        "type": "integer",
+                        "description": "Maximum number of concurrent research units (default: 5)",
+                        "default": 5
+                    },
+                    "max_academic_search_results": {
+                        "type": "integer",
+                        "description": "Maximum academic search results to retrieve (default: 10)",
+                        "default": 10
+                    },
+                    "max_results_per_source": {
+                        "type": "integer",
+                        "description": "Maximum results per search source (default: 1)",
+                        "default": 1
+                    }
+                },
+                "required": ["query"]
+            }
+        )
+    ]
+
+
+@app.call_tool()
+async def call_tool(name: str, arguments: Any) -> list[TextContent]:
+    """Execute a research tool."""
+    if name != "conduct_deep_research":
+        raise ValueError(f"Unknown tool: {name}")
+    
+    query = arguments.get("query")
+    if not query:
+        raise ValueError("Query parameter is required")
+    
+    num_sections = arguments.get("num_sections", 5)
+    max_iterations = arguments.get("max_iterations", 20)
+    max_researcher_iterations = arguments.get("max_researcher_iterations")
+    max_concurrent_research_units = arguments.get("max_concurrent_research_units")
+    max_academic_search_results = arguments.get("max_academic_search_results")
+    max_results_per_source = arguments.get("max_results_per_source")
+    
+    logger.info(f"Starting deep research on: {query}")
+    logger.info(f"Parameters - sections: {num_sections}, max_iterations: {max_iterations}")
+    logger.info(f"Additional params - max_researcher_iterations: {max_researcher_iterations}, "
+                f"max_concurrent_research_units: {max_concurrent_research_units}, "
+                f"max_academic_search_results: {max_academic_search_results}, "
+                f"max_results_per_source: {max_results_per_source}")
+    
+    try:
+        # Prepare the input message
+        input_messages = [
+            {
+                "role": "user",
+                "content": f"{query}. Keep the report to {num_sections} main body sections."
+            }
+        ]
+        
+        # Build configurable dict from config.yaml.
+        # Configuration priority (highest wins):
+        #   tool call args  >  config.yaml  >  built-in defaults
+        # Secrets (API keys) come from .env and are available as env vars;
+        # they are NOT placed in configurable — the LangChain model init
+        # picks them up from the environment automatically.
+        config = {
+            "configurable": {
+                # --- General ---
+                "allow_clarification": _yaml_config.get("allow_clarification", False),
+                "max_structured_output_retries": _yaml_config.get("max_structured_output_retries", 3),
+                "max_concurrent_research_units": max_concurrent_research_units if max_concurrent_research_units is not None else _yaml_config.get("max_concurrent_research_units", 5),
+                # --- Research limits (tool-call args take precedence) ---
+                "max_researcher_iterations": max_researcher_iterations if max_researcher_iterations is not None else _yaml_config.get("max_researcher_iterations", 1),
+                "max_react_tool_calls": _yaml_config.get("max_react_tool_calls", 10),
+                # --- Search ---
+                "search_api": _yaml_config.get("search_api", "tavily"),
+                # --- Content ---
+                "max_content_length": _yaml_config.get("max_content_length", 50000),
+                "max_academic_search_results": max_academic_search_results if max_academic_search_results is not None else _yaml_config.get("max_academic_search_results", 10),
+                "max_results_per_source": max_results_per_source if max_results_per_source is not None else _yaml_config.get("max_results_per_source", 1),
+                # --- Models ---
+                "summarization_model": _yaml_config.get("summarization_model", "openai:o4-mini-project"),
+                "summarization_model_max_tokens": _yaml_config.get("summarization_model_max_tokens", 8192),
+                "research_model": _yaml_config.get("research_model", "openai:o4-mini-project"),
+                "research_model_max_tokens": _yaml_config.get("research_model_max_tokens", 10000),
+                "compression_model": _yaml_config.get("compression_model", "openai:o4-mini-project"),
+                "compression_model_max_tokens": _yaml_config.get("compression_model_max_tokens", 8192),
+                "final_report_model": _yaml_config.get("final_report_model", "openai:o4-mini-project"),
+                "final_report_model_max_tokens": _yaml_config.get("final_report_model_max_tokens", 10000),
+            }
+        }
+        logger.info(f"Using configuration: {config['configurable']}")
+        
+        # Run the research agent
+        result = await _get_deep_researcher().ainvoke(
+            {"messages": input_messages},
+            config=config
+        )
+        
+        # Extract the final report from the result
+        if "messages" in result and result["messages"]:
+            final_message = result["messages"][-1]
+            if hasattr(final_message, "content"):
+                report = final_message.content
+            else:
+                report = str(final_message)
+        else:
+            report = "Research completed but no report was generated."
+        
+        logger.info("Research completed successfully")
+        
+        return [
+            TextContent(
+                type="text",
+                text=report
+            )
+        ]
+        
+    except Exception as e:
+        logger.error(f"Error during research: {str(e)}", exc_info=True)
+        error_msg = f"Error conducting research: {str(e)}"
+        return [
+            TextContent(
+                type="text",
+                text=error_msg
+            )
+        ]
+
+
+async def main():
+    """Run the MCP server."""
+    logger.info("Starting Open Deep Research MCP Server")
+    
+    # Check for required environment variables
+    required_vars = ["OPENAI_API_KEY", "TAVILY_API_KEY"]
+    missing_vars = [var for var in required_vars if not os.getenv(var)]
+    
+    if missing_vars:
+        logger.warning(f"Missing environment variables: {', '.join(missing_vars)}")
+        logger.warning("Some functionality may not work properly")
+    
+    async with stdio_server() as (read_stream, write_stream):
+        await app.run(
+            read_stream,
+            write_stream,
+            app.create_initialization_options()
+        )
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

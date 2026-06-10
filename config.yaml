@@ -1,0 +1,48 @@
+# Open Deep Research — default configuration
+# Values here are overridden by environment variables (same name, upper-cased)
+# and further overridden by per-run LangGraph configurable values.
+
+# ----- General -----
+# LangSmith tracing (mirrors LANGSMITH_TRACING env var; note: the SDK reads
+# this from the environment, so also set it in .env if you need it active)
+langsmith_tracing: false
+
+max_structured_output_retries: 3
+allow_clarification: false
+
+# max_concurrent_research_units: Maximum number of research units to run concurrently. This will allow the researcher to use multiple sub-agents to conduct research. Note: with more concurrency, you may run into rate limits.
+max_concurrent_research_units: 1 # 5
+
+# ----- Research -----
+# Options: tavily | openai | anthropic | none
+search_api: tavily
+
+# max_researcher_iterations: Maximum number of research iterations for the Research Supervisor. This is the number of times the Research Supervisor will reflect on the research and ask follow-up questions.
+max_researcher_iterations: 1 # 6
+max_react_tool_calls: 10
+
+# ----- Models -----
+summarization_model: "openai:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+summarization_model_max_tokens: 8192
+
+research_model: "openai:us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+research_model_max_tokens: 10000
+
+compression_model: "openai:us.anthropic.claude-haiku-4-5-20251001-v1:0"
+compression_model_max_tokens: 8192
+
+final_report_model: "openai:us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+final_report_model_max_tokens: 10000
+
+
+# ----- Content -----
+max_content_length: 50000
+max_academic_search_results: 10 # 10
+max_results_per_source: 1 # 3
+
+# ----- MCP (optional) -----
+# mcp_config:
+#   url: "http://localhost:8000"
+#   tools: []
+#   auth_required: false
+# mcp_prompt: ""
