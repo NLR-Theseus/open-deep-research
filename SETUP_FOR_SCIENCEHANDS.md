@@ -9,14 +9,14 @@ This guide covers what you need to do to make `odr` runnable from a fresh `sh2` 
 If you haven't cloned `sh2` yet:
 
 ```bash
-git clone --recurse-submodules https://github.com/NLR-Theseus/sciencehands.git sh2
-cd sh2
+git clone --recurse-submodules https://github.com/NLR-Theseus/sciencehands.git
+cd sciencehands
 ```
 
 If you already cloned `sh2` without `--recurse-submodules`, initialize and fetch the submodule:
 
 ```bash
-cd /path/to/sh2
+cd /path/to/sciencehands
 git submodule update --init --recursive
 ```
 
