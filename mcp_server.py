@@ -12,12 +12,22 @@ import os
 import sys
 from pathlib import Path
 from typing import Any
-
+import certifi
 import yaml
-
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+from mcp.types import Tool, TextContent
 # Load secrets (.env) — API keys, base URLs, etc.
 # config.yaml is intentionally NOT loaded here; it is read separately below.
 from dotenv import load_dotenv
+
+# Set up logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger("open_deep_research_mcp")
+
 
 _repo_root = Path(__file__).parent
 
@@ -28,7 +38,7 @@ _secrets_candidates = [
 ]
 for _env_file in _secrets_candidates:
     if _env_file.exists():
-        load_dotenv(_env_file)
+        load_dotenv(_env_file, override=True)
         logging.info(f"Loaded secrets from {_env_file}")
         break
 
@@ -42,20 +52,32 @@ if _config_file.exists():
 else:
     logging.warning(f"config.yaml not found at {_config_file}; using built-in defaults")
 
-from mcp.server import Server
-from mcp.server.stdio import stdio_server
-from mcp.types import Tool, TextContent
 
 # Add the src directory to the Python path
 src_path = Path(__file__).parent / "src"
 sys.path.insert(0, str(src_path))
 
-# Set up logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger("open_deep_research_mcp")
+corporate_ssl_path = os.getenv("CORPORATE_SSL_PATH")
+if corporate_ssl_path:
+    corporate_ssl_file = Path(os.path.expanduser(corporate_ssl_path)).resolve()
+    if corporate_ssl_file.exists():
+        default_ca_bundle = Path(certifi.where()).resolve()
+        merged_ca_bundle = _repo_root / ".merged-ca-bundle.pem"
+
+        # Keep public roots and append the corporate root/intermediate certs.
+        default_pem = default_ca_bundle.read_text(encoding="utf-8")
+        corporate_pem = corporate_ssl_file.read_text(encoding="utf-8")
+        merged_ca_bundle.write_text(
+            f"{default_pem.rstrip()}\n\n{corporate_pem.strip()}\n",
+            encoding="utf-8",
+        )
+
+        print("setting merged SSL CA bundle from", corporate_ssl_file)
+        os.environ["REQUESTS_CA_BUNDLE"] = str(merged_ca_bundle)
+        os.environ["SSL_CERT_FILE"] = str(merged_ca_bundle)
+    else:
+        print("CORPORATE_SSL_PATH not found:", corporate_ssl_file)
+
 
 # Deferred imports — loaded on first tool call to avoid MCP handshake timeout
 _deep_researcher = None
@@ -73,6 +95,24 @@ def _get_deep_researcher():
 # Create MCP server instance
 app = Server("open-deep-research")
 
+TOOL_DESCRIPTION = """
+Conducts comprehensive deep research on a given topic. 
+
+Required input: 
+  - query (string)
+Optional inputs: 
+  - num_sections (integer)
+  - max_iterations (integer)
+  - max_researcher_iterations (integer)
+  - max_concurrent_research_units (integer)
+  - max_academic_search_results (integer)
+  - max_results_per_source (integer)
+Provide only these fields. Any additional argument is unsupported and will cause the tool call to fail.
+
+This tool uses the Tavily Search API, performs systematic research,
+analysis of complex topics, literature reviews, or market research.
+The report includes citations and is well-structured with sections.
+"""
 
 @app.list_tools()
 async def list_tools() -> list[Tool]:
@@ -80,13 +120,7 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="conduct_deep_research",
-            description=(
-                "Conducts comprehensive deep research on a given topic. "
-                "This tool uses multiple search APIs, performs systematic research, "
-                "and generates a detailed research report. Perfect for in-depth "
-                "analysis of complex topics, literature reviews, or market research. "
-                "The report includes citations and is well-structured with sections."
-            ),
+            description=(TOOL_DESCRIPTION),
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -236,7 +270,7 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
 
 async def main():
     """Run the MCP server."""
-    logger.info("Starting Open Deep Research MCP Server")
+    print("Starting Open Deep Research MCP Server")
     
     # Check for required environment variables
     required_vars = ["OPENAI_API_KEY", "TAVILY_API_KEY"]

@@ -1,6 +1,6 @@
 # Setting up `odr` for ScienceHands
 
-`thes_mcp/shared/odr/` is the [Open Deep Research](https://github.com/NLR-Theseus/open-deep-research) MCP server, included in the [`sh2`](https://github.com/NLR-Theseus/sciencehands) repository as a **git submodule**. It exposes the `conduct_deep_research` tool (named `odr_conduct_deep_research` once registered) to the `coadvisor` and `cosolver` agents via `mcp_config.py`.
+`thes_mcp/shared/odr/` is the [Open Deep Research](https://github.com/NLR-Theseus/open-deep-research) MCP server, included in the [`SH`](https://github.com/NLR-Theseus/sciencehands) repository as a **git submodule**. It exposes the `conduct_deep_research` tool (named `odr_conduct_deep_research` once registered) to the `coadvisor` and `cosolver` agents via `mcp_config.py`.
 
 This guide covers what you need to do to make `odr` runnable from a fresh `sh2` clone.
 
@@ -94,18 +94,6 @@ Required keys:
 
 For Docker, `secrets.env` at the workspace root is mounted in as `/run/secrets/secrets.env`. Make sure `OPENAI_BASE_URL` there uses `http://host.docker.internal:4000` (not `0.0.0.0`) so the container can reach the host's litellm proxy.
 
-## 4. Configure `odr_path` in `sh2`
-
-The launcher in `mcp_config.py` takes an `odr_path` argument. Point it at the submodule:
-
-```yaml
-# sh2/config.yaml
-paths:
-  workspace_root: /absolute/path/to/sh2
-  odr_path: thes_mcp/shared/odr
-  # ... other paths
-```
-
 > **Note.** Older configs may still reference `thes_mcp/shared/open_deep_research`. Update them to `thes_mcp/shared/odr` — that is the path the submodule lives at.
 
 ## 5. Tune `config.yaml` (optional)
@@ -144,3 +132,7 @@ For an end-to-end check, the included `test_odr_quick.py` runs `conduct_deep_res
 - **Agent can't reach the MCP server** — check that `odr_path/.venv/bin/python` exists. The launcher in `mcp_config.py` hard-codes that path.
 - **`OPENAI_BASE_URL` connection refused inside Docker** — set it to `http://host.docker.internal:4000`, not `0.0.0.0` or `localhost`.
 - **Tool name mismatch** — agent prompts and skills should reference `odr_conduct_deep_research` (the namespaced MCP tool name), not `open_deep_research` or `conduct_deep_research`.
+
+###
+
+Write a lit review for Multi-Agent Reinforcement Learning using the deep research tool.

@@ -62,7 +62,8 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 # Add file handler to save logs
-log_file = "deep_research.log"
+os.makedirs('./logs', exist_ok=True)
+log_file = "./logs/deep_research.log"
 file_handler = logging.FileHandler(log_file, mode='a', encoding='utf-8')
 file_handler.setLevel(logging.INFO)
 file_formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -360,8 +361,8 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
                 
         except Exception as e:
             # Handle research execution errors
-            if is_token_limit_exceeded(e, configurable.research_model) or True:
-                # Token limit exceeded or other error - end research phase
+            if is_token_limit_exceeded(e, configurable.research_model):
+                # Token limit exceeded - end research phase gracefully
                 return Command(
                     goto=END,
                     update={
@@ -369,6 +370,8 @@ async def supervisor_tools(state: SupervisorState, config: RunnableConfig) -> Co
                         "research_brief": state.get("research_brief", "")
                     }
                 )
+            # Surface non-token failures so smoke tests do not pass silently.
+            raise
     
     # Step 3: Return command with all tool results
     update_payload["supervisor_messages"] = all_tool_messages

@@ -69,3 +69,6 @@ tmp/
 temp/
 
 .langgraph_api
+
+.merged-ca-bundle.pem
+research_reports/
