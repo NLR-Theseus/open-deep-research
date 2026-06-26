@@ -72,11 +72,11 @@ if corporate_ssl_path:
             encoding="utf-8",
         )
 
-        print("setting merged SSL CA bundle from", corporate_ssl_file)
+        logger.info(f"setting merged SSL CA bundle from {corporate_ssl_file}")
         os.environ["REQUESTS_CA_BUNDLE"] = str(merged_ca_bundle)
         os.environ["SSL_CERT_FILE"] = str(merged_ca_bundle)
     else:
-        print("CORPORATE_SSL_PATH not found:", corporate_ssl_file)
+        logger.warning(f"CORPORATE_SSL_PATH not found: {corporate_ssl_file}")
 
 
 # Deferred imports — loaded on first tool call to avoid MCP handshake timeout
@@ -130,13 +130,13 @@ async def list_tools() -> list[Tool]:
                     },
                     "num_sections": {
                         "type": "integer",
-                        "description": "Number of main sections in the report (default: 5)",
-                        "default": 5
+                        "description": "Number of main sections in the report (default: 1)",
+                        "default": 1
                     },
                     "max_iterations": {
                         "type": "integer",
-                        "description": "Maximum research iterations (default: 20)",
-                        "default": 20
+                        "description": "Maximum research iterations (default: 1)",
+                        "default": 1
                     },
                     "max_researcher_iterations": {
                         "type": "integer",
@@ -175,8 +175,8 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
     if not query:
         raise ValueError("Query parameter is required")
     
-    num_sections = arguments.get("num_sections", 5)
-    max_iterations = arguments.get("max_iterations", 20)
+    num_sections = arguments.get("num_sections", 1)
+    max_iterations = arguments.get("max_iterations", 1)
     max_researcher_iterations = arguments.get("max_researcher_iterations")
     max_concurrent_research_units = arguments.get("max_concurrent_research_units")
     max_academic_search_results = arguments.get("max_academic_search_results")
@@ -270,7 +270,7 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
 
 async def main():
     """Run the MCP server."""
-    print("Starting Open Deep Research MCP Server")
+    logger.info("Starting Open Deep Research MCP Server")
     
     # Check for required environment variables
     required_vars = ["OPENAI_API_KEY", "TAVILY_API_KEY"]
