@@ -69,3 +69,6 @@ tmp/
 temp/
 
 .langgraph_api
+
+*.pem
+research_reports/

@@ -35,13 +35,13 @@ async def main():
             "max_content_length": 10000,
             "max_academic_search_results": 3,
             "max_results_per_source": 1,
-            "summarization_model": "openai:o4-mini-project",
+            "summarization_model": "openai:gpt-5-mini",
             "summarization_model_max_tokens": 4096,
-            "research_model": "openai:o4-mini-project",
+            "research_model": "openai:gpt-5-mini",
             "research_model_max_tokens": 4096,
-            "compression_model": "openai:o4-mini-project",
+            "compression_model": "openai:gpt-5-mini",
             "compression_model_max_tokens": 4096,
-            "final_report_model": "openai:o4-mini-project",
+            "final_report_model": "openai:gpt-5-mini",
             "final_report_model_max_tokens": 4096,
         }}
     )
