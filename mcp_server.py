@@ -103,6 +103,7 @@ Required input:
 Optional inputs:
   - num_sections (integer)
   - max_researcher_iterations (integer)
+  - max_react_tool_calls (integer)
   - max_concurrent_research_units (integer)
   - max_academic_search_results (integer)
   - max_results_per_source (integer)
@@ -136,6 +137,11 @@ async def list_tools() -> list[Tool]:
                         "type": "integer",
                         "description": "Maximum research iterations the supervisor runs (default: 1)",
                         "default": 1
+                    },
+                    "max_react_tool_calls": {
+                        "type": "integer",
+                        "description": "Maximum tool-calling iterations a single researcher sub-agent can perform before being forced to compress its findings (default: 10)",
+                        "default": 10
                     },
                     "max_concurrent_research_units": {
                         "type": "integer",
@@ -171,12 +177,14 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
     
     num_sections = arguments.get("num_sections", 1)
     max_researcher_iterations = arguments.get("max_researcher_iterations")
+    max_react_tool_calls = arguments.get("max_react_tool_calls")
     max_concurrent_research_units = arguments.get("max_concurrent_research_units")
     max_academic_search_results = arguments.get("max_academic_search_results")
     max_results_per_source = arguments.get("max_results_per_source")
 
     logger.info(f"Starting deep research on: {query}")
-    logger.info(f"Parameters - sections: {num_sections}, max_researcher_iterations: {max_researcher_iterations}")
+    logger.info(f"Parameters - sections: {num_sections}, max_researcher_iterations: {max_researcher_iterations}, "
+                f"max_react_tool_calls: {max_react_tool_calls}")
     logger.info(f"Additional params - max_concurrent_research_units: {max_concurrent_research_units}, "
                 f"max_academic_search_results: {max_academic_search_results}, "
                 f"max_results_per_source: {max_results_per_source}")
@@ -204,7 +212,7 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 "max_concurrent_research_units": max_concurrent_research_units if max_concurrent_research_units is not None else _yaml_config.get("max_concurrent_research_units", 5),
                 # --- Research limits (tool-call args take precedence) ---
                 "max_researcher_iterations": max_researcher_iterations if max_researcher_iterations is not None else _yaml_config.get("max_researcher_iterations", 1),
-                "max_react_tool_calls": _yaml_config.get("max_react_tool_calls", 10),
+                "max_react_tool_calls": max_react_tool_calls if max_react_tool_calls is not None else _yaml_config.get("max_react_tool_calls", 10),
                 # --- Search ---
                 "search_api": _yaml_config.get("search_api", "tavily"),
                 # --- Content ---
