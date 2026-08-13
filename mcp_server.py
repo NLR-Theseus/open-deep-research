@@ -100,9 +100,8 @@ Conducts comprehensive deep research on a given topic.
 
 Required input: 
   - query (string)
-Optional inputs: 
+Optional inputs:
   - num_sections (integer)
-  - max_iterations (integer)
   - max_researcher_iterations (integer)
   - max_concurrent_research_units (integer)
   - max_academic_search_results (integer)
@@ -131,11 +130,6 @@ async def list_tools() -> list[Tool]:
                     "num_sections": {
                         "type": "integer",
                         "description": "Number of main sections in the report (default: 1)",
-                        "default": 1
-                    },
-                    "max_iterations": {
-                        "type": "integer",
-                        "description": "Compatibility alias for max_researcher_iterations. If max_researcher_iterations is also provided, that value wins (default: 1).",
                         "default": 1
                     },
                     "max_researcher_iterations": {
@@ -176,31 +170,14 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
         raise ValueError("Query parameter is required")
     
     num_sections = arguments.get("num_sections", 1)
-    max_iterations = arguments.get("max_iterations")
     max_researcher_iterations = arguments.get("max_researcher_iterations")
     max_concurrent_research_units = arguments.get("max_concurrent_research_units")
     max_academic_search_results = arguments.get("max_academic_search_results")
     max_results_per_source = arguments.get("max_results_per_source")
 
-    # max_iterations is a compatibility alias for max_researcher_iterations.
-    # Explicit max_researcher_iterations wins; otherwise fall back to max_iterations.
-    if max_researcher_iterations is None and max_iterations is not None:
-        max_researcher_iterations = max_iterations
-    elif (
-        max_researcher_iterations is not None
-        and max_iterations is not None
-        and max_iterations != max_researcher_iterations
-    ):
-        logger.warning(
-            f"Both max_iterations ({max_iterations}) and max_researcher_iterations "
-            f"({max_researcher_iterations}) were provided and differ; using "
-            f"max_researcher_iterations={max_researcher_iterations}."
-        )
-
     logger.info(f"Starting deep research on: {query}")
-    logger.info(f"Parameters - sections: {num_sections}, max_iterations: {max_iterations}")
-    logger.info(f"Additional params - max_researcher_iterations: {max_researcher_iterations}, "
-                f"max_concurrent_research_units: {max_concurrent_research_units}, "
+    logger.info(f"Parameters - sections: {num_sections}, max_researcher_iterations: {max_researcher_iterations}")
+    logger.info(f"Additional params - max_concurrent_research_units: {max_concurrent_research_units}, "
                 f"max_academic_search_results: {max_academic_search_results}, "
                 f"max_results_per_source: {max_results_per_source}")
     
