@@ -135,12 +135,12 @@ async def list_tools() -> list[Tool]:
                     },
                     "max_iterations": {
                         "type": "integer",
-                        "description": "Maximum research iterations (default: 1)",
+                        "description": "Compatibility alias for max_researcher_iterations. If max_researcher_iterations is also provided, that value wins (default: 1).",
                         "default": 1
                     },
                     "max_researcher_iterations": {
                         "type": "integer",
-                        "description": "Maximum iterations per researcher unit (default: 1)",
+                        "description": "Maximum research iterations the supervisor runs (default: 1)",
                         "default": 1
                     },
                     "max_concurrent_research_units": {
@@ -176,12 +176,27 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
         raise ValueError("Query parameter is required")
     
     num_sections = arguments.get("num_sections", 1)
-    max_iterations = arguments.get("max_iterations", 1)
+    max_iterations = arguments.get("max_iterations")
     max_researcher_iterations = arguments.get("max_researcher_iterations")
     max_concurrent_research_units = arguments.get("max_concurrent_research_units")
     max_academic_search_results = arguments.get("max_academic_search_results")
     max_results_per_source = arguments.get("max_results_per_source")
-    
+
+    # max_iterations is a compatibility alias for max_researcher_iterations.
+    # Explicit max_researcher_iterations wins; otherwise fall back to max_iterations.
+    if max_researcher_iterations is None and max_iterations is not None:
+        max_researcher_iterations = max_iterations
+    elif (
+        max_researcher_iterations is not None
+        and max_iterations is not None
+        and max_iterations != max_researcher_iterations
+    ):
+        logger.warning(
+            f"Both max_iterations ({max_iterations}) and max_researcher_iterations "
+            f"({max_researcher_iterations}) were provided and differ; using "
+            f"max_researcher_iterations={max_researcher_iterations}."
+        )
+
     logger.info(f"Starting deep research on: {query}")
     logger.info(f"Parameters - sections: {num_sections}, max_iterations: {max_iterations}")
     logger.info(f"Additional params - max_researcher_iterations: {max_researcher_iterations}, "
@@ -237,18 +252,49 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
             {"messages": input_messages},
             config=config
         )
-        
-        # Extract the final report from the result
-        if "messages" in result and result["messages"]:
+
+        # Extract the final report. The graph writes the canonical report to
+        # state["final_report"] (see state.AgentState). messages[-1] is only a
+        # wrapper AIMessage whose .content can be an empty string or an empty
+        # list of content blocks (Anthropic/Bedrock structured-content format)
+        # when the model refuses, is throttled, or emits only tool_use blocks.
+        def _coerce_content_to_text(content) -> str:
+            if isinstance(content, str):
+                return content
+            if isinstance(content, list):
+                parts = []
+                for block in content:
+                    if isinstance(block, dict):
+                        parts.append(block.get("text", ""))
+                    else:
+                        parts.append(getattr(block, "text", ""))
+                return "".join(parts)
+            return str(content) if content is not None else ""
+
+        report = ""
+        final_report = result.get("final_report") if isinstance(result, dict) else None
+        if isinstance(final_report, str) and final_report.strip():
+            report = final_report
+        elif isinstance(result, dict) and result.get("messages"):
             final_message = result["messages"][-1]
-            if hasattr(final_message, "content"):
-                report = final_message.content
-            else:
-                report = str(final_message)
+            content = getattr(final_message, "content", final_message)
+            report = _coerce_content_to_text(content)
+
+        if not report.strip():
+            notes_len = len(result.get("notes", [])) if isinstance(result, dict) else 0
+            raw_notes_len = len(result.get("raw_notes", [])) if isinstance(result, dict) else 0
+            brief = (result.get("research_brief") or "") if isinstance(result, dict) else ""
+            report = (
+                "[odr] Research completed but no report content was produced "
+                f"(final_report empty; notes={notes_len}, raw_notes={raw_notes_len}, "
+                f"research_brief_len={len(brief)}). This usually means the final-report "
+                "model returned empty content or research iterations were too low to "
+                "produce findings; try raising max_researcher_iterations or "
+                "max_concurrent_research_units."
+            )
+            logger.warning(report)
         else:
-            report = "Research completed but no report was generated."
-        
-        logger.info("Research completed successfully")
+            logger.info("Research completed successfully")
         
         return [
             TextContent(
