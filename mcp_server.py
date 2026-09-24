@@ -30,17 +30,33 @@ logger = logging.getLogger("open_deep_research_mcp")
 
 
 _repo_root = Path(__file__).parent
+# SH repo root
+_sh_repo_root = Path(__file__).parent.parent.parent.parent
 
 # 1. Secrets — try container-mounted secrets.env first, then local .env
 _secrets_candidates = [
     Path("/run/secrets/secrets.env"),  # mounted by base_runner.py inside Docker
     _repo_root / ".env",
+    _sh_repo_root / "secrets.env",
 ]
 for _env_file in _secrets_candidates:
     if _env_file.exists():
-        load_dotenv(_env_file, override=True)
-        logging.info(f"Loaded secrets from {_env_file}")
-        break
+        if ".env" in str(_env_file):
+            load_dotenv(_env_file, override=True)
+            logging.info(f"Loaded secrets from {_env_file}")
+            break
+        elif "secrets.env" in str(_env_file):
+            # source this file in the current process
+            with open(_env_file) as f:
+                for line in f:
+                    if line.strip() and not line.strip().startswith("#"):
+                        key, value = line.strip().split("=", 1)
+                        os.environ[key] = value
+            logging.info(f"Sourced secrets from {_env_file}")
+            break
+else:
+    logging.warning(f"Searched for secrets.env and .env in the following locations but found none: {_secrets_candidates}")
+
 
 # 2. Configuration from config.yaml
 _config_file = _repo_root / "config.yaml"
@@ -75,6 +91,9 @@ if corporate_ssl_path:
         logger.info(f"setting merged SSL CA bundle from {corporate_ssl_file}")
         os.environ["REQUESTS_CA_BUNDLE"] = str(merged_ca_bundle)
         os.environ["SSL_CERT_FILE"] = str(merged_ca_bundle)
+        # httpx (used by several downstream clients) ignores SSL_CERT_FILE/REQUESTS_CA_BUNDLE
+        # and always calls certifi.where() directly, so patch it to return the merged bundle.
+        certifi.where = lambda: str(merged_ca_bundle)
     else:
         logger.warning(f"CORPORATE_SSL_PATH not found: {corporate_ssl_file}")
 

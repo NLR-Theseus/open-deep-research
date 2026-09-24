@@ -8,14 +8,44 @@ import certifi
 
 # Mimic what mcp_server.py does at startup
 from dotenv import load_dotenv
-_root = Path(__file__).parent
-for _env in [Path("/run/secrets/secrets.env"), _root / ".env"]:
-    if _env.exists():
-        load_dotenv(_env)
-        print(f"Loaded env from {_env}")
-        break
 
-sys.path.insert(0, str(_root / "src"))
+import logging
+
+# Set up logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger("open_deep_research_mcp_test")
+
+
+_repo_root = Path(__file__).parent
+# SH repo root
+_sh_repo_root = Path(__file__).parent.parent.parent.parent
+
+# 1. Secrets — try container-mounted secrets.env first, then local .env
+_secrets_candidates = [
+    Path("/run/secrets/secrets.env"),  # mounted by base_runner.py inside Docker
+    _repo_root / ".env",
+    _sh_repo_root / "secrets.env",
+]
+for _env_file in _secrets_candidates:
+    if _env_file.exists():
+        if ".env" in str(_env_file):
+            load_dotenv(_env_file, override=True)
+            logging.info(f"Loaded secrets from {_env_file}")
+            break
+        elif "secrets.env" in str(_env_file):
+            # source this file in the current process
+            with open(_env_file) as f:
+                for line in f:
+                    if line.strip() and not line.strip().startswith("#"):
+                        key, value = line.strip().split("=", 1)
+                        os.environ[key] = value
+            logging.info(f"Sourced secrets from {_env_file}")
+            break
+else:
+    logging.warning(f"Searched for secrets.env and .env in the following locations but found none: {_secrets_candidates}")
 
 
 corporate_ssl_path = os.getenv("CORPORATE_SSL_PATH")
@@ -23,7 +53,7 @@ if corporate_ssl_path:
     corporate_ssl_file = Path(os.path.expanduser(corporate_ssl_path)).resolve()
     if corporate_ssl_file.exists():
         default_ca_bundle = Path(certifi.where()).resolve()
-        merged_ca_bundle = _root / ".merged-ca-bundle.pem"
+        merged_ca_bundle = _repo_root / ".merged-ca-bundle.pem"
 
         # Keep public roots and append the corporate root/intermediate certs.
         default_pem = default_ca_bundle.read_text(encoding="utf-8")
