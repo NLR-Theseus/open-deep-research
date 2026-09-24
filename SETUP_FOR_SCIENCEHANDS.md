@@ -23,7 +23,7 @@ git submodule update --init --recursive
 After this you should see populated files (not an empty directory):
 
 ```bash
-ls thes_mcp/shared/odr/
+ls thes_mcp/third_party/odr/
 # config.yaml  LICENSE  mcp_server.py  pyproject.toml  README.md  src/  tests/  utils.py  ...
 ```
 
@@ -33,10 +33,10 @@ When the upstream `open-deep-research` repo gets new commits, update the pinned 
 
 ```bash
 # fetch the latest commit on the submodule's tracked branch (main)
-git submodule update --remote thes_mcp/shared/odr
+git submodule update --remote thes_mcp/third_party/odr
 
 # stage and commit the new submodule pointer in sh2
-git add thes_mcp/shared/odr
+git add thes_mcp/third_party/odr
 git commit -m "bump odr submodule"
 ```
 
@@ -49,7 +49,7 @@ git submodule update --init --recursive
 
 ## 2. Install Python dependencies
 
-The `odr` package brings its own dependency tree (langgraph, langchain-*, tavily, etc.) and must be installed into its own virtualenv at `thes_mcp/shared/odr/.venv`. The `mcp_config.py` launcher invokes Python at exactly that path:
+The `odr` package brings its own dependency tree (langgraph, langchain-*, tavily, etc.) and must be installed into its own virtualenv at `thes_mcp/third_party/odr/.venv`. The `mcp_config.py` launcher invokes Python at exactly that path:
 
 ```python
 f"{odr_path}/.venv/bin/python -u -c ..."
@@ -58,8 +58,8 @@ f"{odr_path}/.venv/bin/python -u -c ..."
 Set up the venv and install:
 
 ```bash
-cd thes_mcp/shared/odr
-uv venv
+cd thes_mcp/third_party/odr
+uv .venv
 source .venv/bin/activate
 uv pip install -e .
 deactivate
@@ -80,7 +80,7 @@ If you don't use `uv`, plain `python -m venv .venv && pip install -e .` works th
 Copy the template and fill in keys:
 
 ```bash
-cp thes_mcp/shared/odr/.env.example thes_mcp/shared/odr/.env
+cp thes_mcp/third_party/odr/.env.example thes_mcp/third_party/odr/.env
 ```
 
 Required keys:
@@ -94,11 +94,11 @@ Required keys:
 
 For Docker, `secrets.env` at the workspace root is mounted in as `/run/secrets/secrets.env`. Make sure `OPENAI_BASE_URL` there uses `http://host.docker.internal:4000` (not `0.0.0.0`) so the container can reach the host's litellm proxy.
 
-> **Note.** Older configs may still reference `thes_mcp/shared/open_deep_research`. Update them to `thes_mcp/shared/odr` — that is the path the submodule lives at.
+> **Note.** Older configs may still reference `thes_mcp/third_party/open_deep_research`. Update them to `thes_mcp/third_party/odr` — that is the path the submodule lives at.
 
 ## 5. Tune `config.yaml` (optional)
 
-`thes_mcp/shared/odr/config.yaml` controls models, search backend, and depth/concurrency limits. Defaults are sensible; common tweaks:
+`thes_mcp/third_party/odr/config.yaml` controls models, search backend, and depth/concurrency limits. Defaults are sensible; common tweaks:
 
 ```yaml
 search_api: tavily               # or "duckduckgo", "exa", "linkup", ...
@@ -114,9 +114,9 @@ Tool-call args (`num_sections`, `max_iterations`, etc.) override `config.yaml`, 
 Run the MCP server directly to confirm it starts cleanly:
 
 ```bash
-cd thes_mcp/shared/odr
+cd thes_mcp/third_party/odr
 .venv/bin/python mcp_server.py
-# you should see "Starting Open Deep Research MCP Server" on stderr;
+# you should see "Starting Open Deep Research (ODR) MCP Server" on stderr;
 # stdin/stdout is the MCP JSONRPC channel — Ctrl-C to exit
 ```
 
@@ -128,8 +128,8 @@ For an end-to-end check, the included `test_odr_quick.py` runs `conduct_deep_res
 
 ## Troubleshooting
 
-- **"Empty directory at `thes_mcp/shared/odr/`"** — submodule wasn't initialized. Run `git submodule update --init --recursive`.
-- **Agent can't reach the MCP server** — check that `odr_path/.venv/bin/python` exists. The launcher in `mcp_config.py` hard-codes that path.
+- **"Empty directory at `thes_mcp/third_party/odr/`"** — submodule wasn't initialized. Run `git submodule update --init --recursive`.
+- **Agent can't reach the MCP server** — check that `thes_mcp/third_party/odr/.venv/bin/python` exists. The launcher in `mcp_config.py` hard-codes that path.
 - **`OPENAI_BASE_URL` connection refused inside Docker** — set it to `http://host.docker.internal:4000`, not `0.0.0.0` or `localhost`.
 - **Tool name mismatch** — agent prompts and skills should reference `odr_conduct_deep_research` (the namespaced MCP tool name), not `open_deep_research` or `conduct_deep_research`.
 
