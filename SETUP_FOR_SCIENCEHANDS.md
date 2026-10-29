@@ -75,24 +75,35 @@ If you don't use `uv`, plain `python -m venv .venv && pip install -e .` works th
 `mcp_server.py` loads secrets from one of:
 
 1. `/run/secrets/secrets.env` (mounted by `base_runner.py` inside Docker), or
-2. `thes_mcp/shared/odr/.env` (local development).
+2. `SCIENCEHANDS_HOME/secrets.env` (defaults to the ScienceHands checkout), or
+3. this repository's `secrets.env` (standalone development).
 
-Copy the template and fill in keys:
+Use ScienceHands' shared secrets template and fill in keys:
 
 ```bash
-cp thes_mcp/third_party/odr/.env.example thes_mcp/third_party/odr/.env
+cp template.secrets.env_ secrets.env
 ```
 
 Required keys:
 
 | Variable             | Used for                                                         |
 | -------------------- | ---------------------------------------------------------------- |
-| `OPENAI_API_KEY`     | All summarization / research / compression / final-report models |
-| `OPENAI_BASE_URL`    | Point at the project's litellm proxy if you use it               |
-| `OPENAI_API_VERSION` | Required for Azure-style endpoints                               |
+| `LLM_API_KEY`        | ScienceHands' shared LLM proxy key |
+| `LLM_BASE_URL`       | ScienceHands' OpenAI-compatible LLM proxy endpoint |
+| `LLM_MODEL`          | Model fallback for standalone launches |
 | `TAVILY_API_KEY`     | Web search (default `search_api: tavily` in `config.yaml`)       |
 
-For Docker, `secrets.env` at the workspace root is mounted in as `/run/secrets/secrets.env`. Make sure `OPENAI_BASE_URL` there uses `http://host.docker.internal:4000` (not `0.0.0.0`) so the container can reach the host's litellm proxy.
+For Docker, `secrets.env` at the workspace root is mounted in as `/run/secrets/secrets.env`. Make sure `LLM_BASE_URL` there uses `http://host.docker.internal:4000` (not `0.0.0.0`) so the container can reach the host's litellm proxy.
+
+ScienceHands passes its resolved agent and condenser models and connection settings
+to ODR. Research and final reporting use the agent model; summarization and
+compression use the condenser model. Identity and subagent model overrides are
+included. A standalone launch can set `LLM_CONDENSER_MODEL`, otherwise it uses
+`LLM_MODEL` for all stages. The `litellm_proxy/` transport prefix is removed before
+passing the model alias to the proxy; provider names within aliases are preserved.
+
+ODR does not load `.env` and does not fall back to `OPENAI_*` credentials. Values
+already supplied by the launcher take precedence over `secrets.env`.
 
 Behind corporate TLS inspection, set `CORPORATE_SSL_PATH` in that file to an
 absolute CA-bundle path and mount it read-only at the same path in the container.
@@ -106,11 +117,12 @@ this server code.
 
 ## 5. Tune `config.yaml` (optional)
 
-`thes_mcp/third_party/odr/config.yaml` controls models, search backend, and depth/concurrency limits. Defaults are sensible; common tweaks:
+`thes_mcp/third_party/odr/config.yaml` controls search backend and depth/concurrency
+limits. Its standalone LangGraph model defaults are not used by the MCP server:
+the MCP server always uses ScienceHands models. Common tweaks:
 
 ```yaml
 search_api: tavily               # or "duckduckgo", "exa", "linkup", ...
-research_model: openai:gpt-5     # whatever your litellm proxy serves
 max_concurrent_research_units: 5
 max_researcher_iterations: 1
 ```
@@ -138,7 +150,7 @@ For an end-to-end check, the included `test_odr_quick.py` runs `conduct_deep_res
 
 - **"Empty directory at `thes_mcp/third_party/odr/`"** — submodule wasn't initialized. Run `git submodule update --init --recursive`.
 - **Agent can't reach the MCP server** — check that `thes_mcp/third_party/odr/.venv/bin/python` exists. The launcher in `mcp_config.py` hard-codes that path.
-- **`OPENAI_BASE_URL` connection refused inside Docker** — set it to `http://host.docker.internal:4000`, not `0.0.0.0` or `localhost`.
+- **`LLM_BASE_URL` connection refused inside Docker** — set it to `http://host.docker.internal:4000`, not `0.0.0.0` or `localhost`.
 - **Tool name mismatch** — agent prompts and skills should reference `odr_conduct_deep_research` (the namespaced MCP tool name), not `open_deep_research` or `conduct_deep_research`.
 
 ###

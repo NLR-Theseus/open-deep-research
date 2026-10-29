@@ -8,6 +8,7 @@ from typing import Any, List, Optional
 import yaml
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
+from open_deep_research.sciencehands_config import sciencehands_models
 
 # ---------------------------------------------------------------------------
 # Load defaults from config.yaml (repo root).  Priority at runtime:
@@ -299,6 +300,8 @@ class Configuration(BaseModel):
             field_name: os.environ.get(field_name.upper(), configurable.get(field_name))
             for field_name in field_names
         }
+        if os.environ.get("LLM_MODEL"):
+            values.update(sciencehands_models())
         return cls(**{k: v for k, v in values.items() if v is not None})
 
     class Config:
