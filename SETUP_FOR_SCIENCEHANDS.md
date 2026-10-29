@@ -94,6 +94,14 @@ Required keys:
 
 For Docker, `secrets.env` at the workspace root is mounted in as `/run/secrets/secrets.env`. Make sure `OPENAI_BASE_URL` there uses `http://host.docker.internal:4000` (not `0.0.0.0`) so the container can reach the host's litellm proxy.
 
+Behind corporate TLS inspection, set `CORPORATE_SSL_PATH` in that file to an
+absolute CA-bundle path and mount it read-only at the same path in the container.
+ScienceHands' runner prepares this mount automatically. ODR merges it with
+certifi's public roots in a per-process temporary directory, so its installed
+source directory can remain read-only. The temporary directory is cleaned up
+when the process exits normally. Rebuild the agent-server image after updating
+this server code.
+
 > **Note.** Older configs may still reference `thes_mcp/third_party/open_deep_research`. Update them to `thes_mcp/third_party/odr` — that is the path the submodule lives at.
 
 ## 5. Tune `config.yaml` (optional)

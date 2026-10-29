@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import sys
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from typing import Any
 import certifi
@@ -78,7 +79,9 @@ if corporate_ssl_path:
     corporate_ssl_file = Path(os.path.expanduser(corporate_ssl_path)).resolve()
     if corporate_ssl_file.exists():
         default_ca_bundle = Path(certifi.where()).resolve()
-        merged_ca_bundle = _repo_root / ".merged-ca-bundle.pem"
+        # Keep the bundle alive for this process without writing into installed code.
+        _ca_bundle_dir = TemporaryDirectory(prefix="odr-ca-")
+        merged_ca_bundle = Path(_ca_bundle_dir.name) / "ca-bundle.pem"
 
         # Keep public roots and append the corporate root/intermediate certs.
         default_pem = default_ca_bundle.read_text(encoding="utf-8")
