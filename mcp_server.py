@@ -18,7 +18,7 @@ import yaml
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import Tool, TextContent
-# Load secrets (.env) — API keys, base URLs, etc.
+# Load ScienceHands secrets — API keys, base URLs, etc.
 # config.yaml is intentionally NOT loaded here; it is read separately below.
 from dotenv import load_dotenv
 
@@ -34,29 +34,20 @@ _repo_root = Path(__file__).parent
 # SH repo root
 _sh_repo_root = Path(__file__).parent.parent.parent.parent
 
-# 1. Secrets — try container-mounted secrets.env first, then local .env
+# 1. Secrets — never read an isolated .env or replace launcher-resolved settings.
 _secrets_candidates = [
     Path("/run/secrets/secrets.env"),  # mounted by base_runner.py inside Docker
-    _repo_root / ".env",
+    Path(os.environ.get("SCIENCEHANDS_HOME") or _sh_repo_root).expanduser() / "secrets.env",
     _sh_repo_root / "secrets.env",
+    _repo_root / "secrets.env",
 ]
 for _env_file in _secrets_candidates:
     if _env_file.exists():
-        if ".env" in str(_env_file):
-            load_dotenv(_env_file, override=True)
-            logging.info(f"Loaded secrets from {_env_file}")
-            break
-        elif "secrets.env" in str(_env_file):
-            # source this file in the current process
-            with open(_env_file) as f:
-                for line in f:
-                    if line.strip() and not line.strip().startswith("#"):
-                        key, value = line.strip().split("=", 1)
-                        os.environ[key] = value
-            logging.info(f"Sourced secrets from {_env_file}")
-            break
+        load_dotenv(_env_file, override=False)
+        logging.info(f"Loaded secrets from {_env_file}")
+        break
 else:
-    logging.warning(f"Searched for secrets.env and .env in the following locations but found none: {_secrets_candidates}")
+    logging.info(f"No secrets.env found at {_secrets_candidates}; using process environment")
 
 
 # 2. Configuration from config.yaml
@@ -73,6 +64,8 @@ else:
 # Add the src directory to the Python path
 src_path = Path(__file__).parent / "src"
 sys.path.insert(0, str(src_path))
+
+from open_deep_research.sciencehands_config import sciencehands_connection, sciencehands_models
 
 corporate_ssl_path = os.getenv("CORPORATE_SSL_PATH")
 if corporate_ssl_path:
@@ -242,13 +235,10 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 "max_academic_search_results": max_academic_search_results if max_academic_search_results is not None else _yaml_config.get("max_academic_search_results", 10),
                 "max_results_per_source": max_results_per_source if max_results_per_source is not None else _yaml_config.get("max_results_per_source", 1),
                 # --- Models ---
-                "summarization_model": _yaml_config.get("summarization_model", "openai:o4-mini-project"),
+                **sciencehands_models(),
                 "summarization_model_max_tokens": _yaml_config.get("summarization_model_max_tokens", 8192),
-                "research_model": _yaml_config.get("research_model", "openai:o4-mini-project"),
                 "research_model_max_tokens": _yaml_config.get("research_model_max_tokens", 10000),
-                "compression_model": _yaml_config.get("compression_model", "openai:o4-mini-project"),
                 "compression_model_max_tokens": _yaml_config.get("compression_model_max_tokens", 8192),
-                "final_report_model": _yaml_config.get("final_report_model", "openai:o4-mini-project"),
                 "final_report_model_max_tokens": _yaml_config.get("final_report_model_max_tokens", 10000),
             }
         }
@@ -326,7 +316,9 @@ async def main():
     logger.info("Starting Open Deep Research MCP Server")
     
     # Check for required environment variables
-    required_vars = ["OPENAI_API_KEY", "TAVILY_API_KEY"]
+    sciencehands_models()
+    sciencehands_connection()
+    required_vars = ["TAVILY_API_KEY"] if _yaml_config.get("search_api", "tavily") == "tavily" else []
     missing_vars = [var for var in required_vars if not os.getenv(var)]
     
     if missing_vars:
