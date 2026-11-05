@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.tools import tool
 from langgraph.graph import END, START, StateGraph
@@ -221,19 +222,21 @@ class ResearchState(TypedDict):
 
 def fake_research_graph(*, fail=False):
     @tool
-    async def summarize() -> str:
+    async def summarize(config: RunnableConfig) -> str:
         """Summarize a search result using a separate model."""
         message = model_result("condenser-model").generations[0][0].message
         model = FakeMessagesListChatModel(responses=[message])
-        await model.ainvoke("summarize")
+        await model.ainvoke("summarize", config=config)
         return "summarized"
 
-    async def research(state):
-        # Deliberately omit explicit config to exercise LangGraph inheritance.
-        await asyncio.gather(summarize.ainvoke({}), summarize.ainvoke({}))
+    async def research(state, config: RunnableConfig):
+        await asyncio.gather(
+            summarize.ainvoke({}, config=config),
+            summarize.ainvoke({}, config=config),
+        )
         message = model_result().generations[0][0].message
         model = FakeMessagesListChatModel(responses=[message])
-        await model.ainvoke("write report")
+        await model.ainvoke("write report", config=config)
         if fail:
             raise RuntimeError("research failed after model calls")
         return {"final_report": "Research report"}
