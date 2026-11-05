@@ -106,7 +106,8 @@ async def tavily_search(
         noop() if not result.get("raw_content") 
         else summarize_webpage(
             summarization_model, 
-            result['raw_content'][:max_char_to_include]
+            result['raw_content'][:max_char_to_include],
+            config,
         )
         for result in unique_results.values()
     ]
@@ -177,7 +178,9 @@ async def tavily_search_async(
     search_results = await asyncio.gather(*search_tasks)
     return search_results
 
-async def summarize_webpage(model: BaseChatModel, webpage_content: str) -> str:
+async def summarize_webpage(
+    model: BaseChatModel, webpage_content: str, config: RunnableConfig
+) -> str:
     """Summarize webpage content using AI model with timeout protection.
     
     Args:
@@ -196,7 +199,7 @@ async def summarize_webpage(model: BaseChatModel, webpage_content: str) -> str:
         
         # Execute summarization with timeout to prevent hanging
         summary = await asyncio.wait_for(
-            model.ainvoke([HumanMessage(content=prompt_content)]),
+            model.ainvoke([HumanMessage(content=prompt_content)], config=config),
             timeout=60.0  # 60 second timeout for summarization
         )
         

@@ -122,7 +122,7 @@ def test_tool_passes_all_resolved_models_to_graph(server):
     graph.ainvoke.return_value = {"final_report": "Research report"}
     server._deep_researcher = graph
     result = asyncio.run(server.call_tool("conduct_deep_research", {"query": "test"}))
-    assert result[0].text == "Research report"
+    assert result.content[0].text == "Research report"
     config = graph.ainvoke.call_args.kwargs["config"]["configurable"]
     for key, value in sciencehands_models().items():
         assert config[key] == value

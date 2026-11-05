@@ -18,7 +18,8 @@ class _FakeResearcher:
         return {"messages": [SimpleNamespace(content="fake report")]} 
 
 
-def test_mcp_server_tools_smoke():
+def test_mcp_server_tools_smoke(monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "openai:test-model")
     tools = asyncio.run(mcp_server.list_tools())
     assert any(tool.name == "conduct_deep_research" for tool in tools)
 
@@ -36,9 +37,11 @@ def test_mcp_server_tools_smoke():
     finally:
         mcp_server._deep_researcher = original_researcher
 
-    assert len(result) == 1
-    assert result[0].type == "text"
-    assert result[0].text == "fake report"
+    assert len(result.content) == 1
+    assert result.content[0].type == "text"
+    assert result.content[0].text == "fake report"
+    assert result.structuredContent["report"] == "fake report"
+    assert result.structuredContent["usage"]["llm_calls"] == 0
     assert fake_researcher.last_input is not None
     assert "test query" in fake_researcher.last_input["messages"][0]["content"]
     assert "2 main body sections" in fake_researcher.last_input["messages"][0]["content"]

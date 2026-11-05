@@ -131,6 +131,71 @@ Tool-call args (`num_sections`, `max_iterations`, etc.) override `config.yaml`, 
 
 ## 6. Smoke test
 
+### Research token usage
+
+Each `conduct_deep_research` response preserves the report in `content[0].text`
+and includes machine-readable accounting in `structuredContent`:
+
+```json
+{
+  "report": "Research report...",
+  "usage": {
+    "totals": {
+      "prompt_tokens": 1000,
+      "completion_tokens": 200,
+      "cache_read_tokens": 300,
+      "cache_write_tokens": 0,
+      "reasoning_tokens": 50,
+      "total_tokens": 1200
+    },
+    "by_model": {
+      "research-alias": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 200,
+        "cache_read_tokens": 300,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 50,
+        "total_tokens": 1200
+      }
+    },
+    "llm_calls": 1,
+    "llm_calls_without_usage": 0
+  }
+}
+```
+
+Usage is scoped to one tool invocation, including nested/parallel researchers,
+webpage summarization, compression, final reporting, and completed retry attempts.
+It is not inferred from the final report's length. Requested model aliases are
+preserved when available (important for ScienceHands proxy pricing); the provider's
+response model identifier is the fallback. `unknown` is logged if neither exists.
+
+The token names match ScienceHands' accounting fields: prompt means input,
+completion means output. Cache counts are subsets of prompt tokens; reasoning
+is a subset of completion tokens. Do not add these detail counts to
+`total_tokens`. Details the provider does not report are zero. Missing usage
+and failed model invocations are logged and counted in `llm_calls_without_usage`,
+so incomplete accounting is distinguishable from a genuinely zero-token call.
+`llm_calls` counts completed or failed model invocations, including retries.
+
+Research failures return `isError: true`, the existing error text in `content`,
+and `structuredContent: {"error": "...", "usage": {...}}`, retaining usage
+collected before the failure. Usage is also logged as JSON on stderr.
+
+ScienceHands should consume `result.structuredContent["usage"]` in its MCP
+integration, persist it once per tool call, and use `by_model` with its pricing
+configuration to compute cost. ODR does not guess USD prices or account for
+non-LLM search/API charges. Returning usage does not itself update ScienceHands'
+tracker; the consumer must explicitly ingest it. MCP clients that only read
+`content` still receive the same report. MCP SDK 1.20.0 or newer is required
+for direct `CallToolResult` responses with structured usage and error flags.
+
+Offline regression tests (no API keys or paid model calls required):
+
+```bash
+PYTHONPATH=src .venv/bin/python -m pytest tests/test_mcp_usage.py test_mcp_server_tools.py tests/test_sciencehands_config.py
+```
+
 Run the MCP server directly to confirm it starts cleanly:
 
 ```bash

@@ -17,7 +17,7 @@ import certifi
 import yaml
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
-from mcp.types import Tool, TextContent
+from mcp.types import CallToolResult, Tool, TextContent
 # Load ScienceHands secrets — API keys, base URLs, etc.
 # config.yaml is intentionally NOT loaded here; it is read separately below.
 from dotenv import load_dotenv
@@ -66,6 +66,7 @@ src_path = Path(__file__).parent / "src"
 sys.path.insert(0, str(src_path))
 
 from open_deep_research.sciencehands_config import sciencehands_connection, sciencehands_models
+from open_deep_research.usage import ResearchUsageCallback
 
 corporate_ssl_path = os.getenv("CORPORATE_SSL_PATH")
 if corporate_ssl_path:
@@ -181,7 +182,7 @@ async def list_tools() -> list[Tool]:
 
 
 @app.call_tool()
-async def call_tool(name: str, arguments: Any) -> list[TextContent]:
+async def call_tool(name: str, arguments: Any) -> CallToolResult:
     """Execute a research tool."""
     if name != "conduct_deep_research":
         raise ValueError(f"Unknown tool: {name}")
@@ -204,6 +205,7 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 f"max_academic_search_results: {max_academic_search_results}, "
                 f"max_results_per_source: {max_results_per_source}")
     
+    usage_callback = ResearchUsageCallback()
     try:
         # Prepare the input message
         input_messages = [
@@ -220,6 +222,7 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
         # they are NOT placed in configurable — the LangChain model init
         # picks them up from the environment automatically.
         config = {
+            "callbacks": [usage_callback],
             "configurable": {
                 # --- General ---
                 "allow_clarification": _yaml_config.get("allow_clarification", False),
@@ -293,22 +296,23 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
         else:
             logger.info("Research completed successfully")
         
-        return [
-            TextContent(
-                type="text",
-                text=report
-            )
-        ]
+        usage = usage_callback.snapshot()
+        logger.info("Research token usage: %s", json.dumps(usage))
+        return CallToolResult(
+            content=[TextContent(type="text", text=report)],
+            structuredContent={"report": report, "usage": usage},
+        )
         
     except Exception as e:
         logger.error(f"Error during research: {str(e)}", exc_info=True)
         error_msg = f"Error conducting research: {str(e)}"
-        return [
-            TextContent(
-                type="text",
-                text=error_msg
-            )
-        ]
+        usage = usage_callback.snapshot()
+        logger.info("Research token usage before failure: %s", json.dumps(usage))
+        return CallToolResult(
+            content=[TextContent(type="text", text=error_msg)],
+            structuredContent={"error": error_msg, "usage": usage},
+            isError=True,
+        )
 
 
 async def main():
