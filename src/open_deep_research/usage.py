@@ -98,15 +98,22 @@ class ResearchUsageCallback(BaseCallbackHandler):
                 tokens = {
                     "prompt_tokens": raw.get("prompt_tokens", 0),
                     "completion_tokens": raw.get("completion_tokens", 0),
-                    "cache_read_tokens": (raw.get("prompt_tokens_details") or {}).get(
-                        "cached_tokens", 0
+                    "cache_read_tokens": (
+                        (raw.get("prompt_tokens_details") or {}).get("cached_tokens")
+                        or 0
                     ),
-                    "cache_write_tokens": (raw.get("prompt_tokens_details") or {}).get(
-                        "cache_creation_tokens", 0
+                    "cache_write_tokens": (
+                        (raw.get("prompt_tokens_details") or {}).get(
+                            "cache_creation_tokens"
+                        )
+                        or 0
                     ),
                     "reasoning_tokens": (
-                        raw.get("completion_tokens_details") or {}
-                    ).get("reasoning_tokens", 0),
+                        (raw.get("completion_tokens_details") or {}).get(
+                            "reasoning_tokens"
+                        )
+                        or 0
+                    ),
                     "total_tokens": raw.get(
                         "total_tokens",
                         raw.get("prompt_tokens", 0) + raw.get("completion_tokens", 0),
