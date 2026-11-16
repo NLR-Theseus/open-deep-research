@@ -1,0 +1,9 @@
+# Known gitleaks false positives (checked 2026-11-16 for the open-source release).
+# tests/expt_results/deep_research_bench_gpt-5.jsonl: the "sourcegraph-access-token"
+# matches are Semantic Scholar paper IDs inside paper URLs, not credentials.
+# History scans (gitleaks git):
+70730805355abdd3adc397774dee9841618fbbcc:tests/expt_results/deep_research_bench_gpt-5.jsonl:sourcegraph-access-token:2
+70730805355abdd3adc397774dee9841618fbbcc:tests/expt_results/deep_research_bench_gpt-5.jsonl:sourcegraph-access-token:57
+# Working-tree scans (gitleaks dir):
+tests/expt_results/deep_research_bench_gpt-5.jsonl:sourcegraph-access-token:2
+tests/expt_results/deep_research_bench_gpt-5.jsonl:sourcegraph-access-token:57
